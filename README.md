@@ -114,7 +114,13 @@ After an error from the storage itself, such as a lost connection, the change wa
 
 ## Use it in your app
 
-Add this to `MODULE.bazel`, and `@rattle_store//:store` to the `deps` in `BUILD.bazel`:
+In an app that [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) started, this is all:
+
+```sh
+python3 libs/rattle-framework/scripts/app.py add store
+```
+
+In any other, add this to `MODULE.bazel`, and `@rattle_store//:store` to the `deps` in `BUILD.bazel`:
 
 ```
 bazel_dep(name = "rattle_store")
