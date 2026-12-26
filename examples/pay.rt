@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+
+//! Moves money between two accounts, or does not.
+
+#![dialect(Rust)]
+#![never_panics]
+
+use std::io;
+use std::process::ExitCode;
+
+use json::{FromJson, ToJson};
+use store::{Folder, Memory, Storage, Store};
+
+#[derive(FromJson, ToJson)]
+struct Account {
+    cents: u64,
+}
+
+/// Both records change, or neither does.
+fn pay<S: Storage>(store: &Store<S>, from: &str, to: &str, cents: u64) -> io::Result<bool> {
+    let accounts = Folder::root().folder("accounts")?;
+    let (from, to) = (accounts.key(from)?, accounts.key(to)?);
+    store.change(|change| {
+        let (Some(payer), Some(payee)) = (change.get::<Account>(&from)?, change.get::<Account>(&to)?) else {
+            return Ok(false);
+        };
+        let (Some(less), Some(more)) = (payer.cents.checked_sub(cents), payee.cents.checked_add(cents)) else {
+            return Ok(false);
+        };
+        change.put(&from, &Account { cents: less })?;
+        change.put(&to, &Account { cents: more })?;
+        Ok(true)
+    })
+}
+
+fn run() -> io::Result<()> {
+    let store = Store::new(Memory::new());
+    let accounts = Folder::root().folder("accounts")?;
+    store.change(|change| {
+        change.put(&accounts.key("ana")?, &Account { cents: 500 })?;
+        change.put(&accounts.key("ben")?, &Account { cents: 0 })
+    })?;
+    base::print(&format!("paid: {}, then: {}\n", pay(&store, "ana", "ben", 400)?, pay(&store, "ana", "ben", 400)?));
+    for (name, account) in store.list::<Account>(&accounts, "", 10)? {
+        base::print(&format!("{name}: {} cents\n", account.cents));
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}

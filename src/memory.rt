@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+//! Records in memory, for tests.
+
+use std::io;
+
+use base::Mutex;
+use json::Dict;
+
+use crate::key::{Folder, Key};
+use crate::store::Storage;
+
+/// Records in memory.
+pub struct Memory(Mutex<Dict<String, String>>);
+
+impl Memory {
+    /// No records yet.
+    pub fn new() -> Memory {
+        Memory(Mutex::new(Dict::new()))
+    }
+}
+
+impl Default for Memory {
+    fn default() -> Memory {
+        Memory::new()
+    }
+}
+
+impl Storage for Memory {
+    fn load(&self, key: &Key) -> io::Result<Option<String>> {
+        Ok(self.0.lock().get(key.path()).cloned())
+    }
+
+    fn list(&self, folder: &Folder, after: &str, limit: usize) -> io::Result<Vec<(String, String)>> {
+        let all = self.0.lock();
+        let inside = all.iter().filter_map(|(path, text)| {
+            let name = path.strip_prefix(folder.path())?;
+            if name.contains('/') || name <= after { None } else { Some((name.to_string(), text.clone())) }
+        });
+        Ok(inside.take(limit).collect())
+    }
+
+    fn save(&self, read: &[(Key, Option<String>)], writes: &[(Key, Option<String>)]) -> io::Result<bool> {
+        let mut all = self.0.lock();
+        if read.iter().any(|(key, text)| all.get(key.path()) != text.as_ref()) {
+            return Ok(false);
+        }
+        for (key, text) in writes.iter() {
+            match text {
+                Some(text) => {
+                    all.insert(key.path().to_string(), text.clone());
+                }
+                None => {
+                    all.remove(key.path());
+                }
+            }
+        }
+        Ok(true)
+    }
+}

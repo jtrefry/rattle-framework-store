@@ -9,35 +9,39 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-planned-lightgrey" alt="Status: planned">
+  <a href="https://github.com/jtrefry/rattle-store/actions/workflows/test.yml"><img src="https://github.com/jtrefry/rattle-store/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/never_panics-proved-12a071" alt="Never panics: proved">
+  <img src="https://img.shields.io/badge/status-research_preview-orange" alt="Status: research preview">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
 </p>
 
 <p align="center">
-  <a href="#an-example">Example</a> · <a href="#what-it-will-do">What it will do</a> · <a href="#until-it-is-here">Until it is here</a> · <a href="https://github.com/jtrefry/rattle-framework">The whole family</a>
+  <a href="#an-example">Example</a> · <a href="#what-is-in-it">What is in it</a> · <a href="#what-a-change-promises">What a change promises</a> · <a href="#use-it-in-your-app">Use it</a> · <a href="https://github.com/jtrefry/rattle-framework">The whole family</a>
 </p>
 
 Read some records, decide, and write some records. If anybody changed them in between, the store runs your code again with the new ones. There is no lock to take, and no half-finished change to clean up.
 
-**This library is planned. There is no code here to use yet.** [Until it is here](#until-it-is-here) says what to use today.
-
-**Building an app?** Start one level up, where more is done for you: [rattle-web](https://github.com/jtrefry/rattle-web) for websites and web apps, or [rattle-tiny-api](https://github.com/jtrefry/rattle-tiny-api) for JSON APIs. They are frameworks for building with AI, where the compiler checks the work, and this library will be one of the parts that you can add.
+**Building an app?** Start one level up, where more is done for you: [rattle-web](https://github.com/jtrefry/rattle-web) for websites and web apps, or [rattle-tiny-api](https://github.com/jtrefry/rattle-tiny-api) for JSON APIs. They are frameworks for building with AI, where the compiler checks the work, and this library is one of the parts that you can add.
 
 ## An example
 
 ```rust
+#![dialect(Rust)]
+#![never_panics]
+
 use std::io;
+use std::process::ExitCode;
 
 use json::{FromJson, ToJson};
-use store::{Folder, Storage, Store};
+use store::{Folder, Memory, Storage, Store};
 
 #[derive(FromJson, ToJson)]
-pub struct Account {
+struct Account {
     cents: u64,
 }
 
-/// Move money between two accounts: both records change, or neither does.
-pub fn pay<S: Storage>(store: &Store<S>, from: &str, to: &str, cents: u64) -> io::Result<bool> {
+/// Both records change, or neither does.
+fn pay<S: Storage>(store: &Store<S>, from: &str, to: &str, cents: u64) -> io::Result<bool> {
     let accounts = Folder::root().folder("accounts")?;
     let (from, to) = (accounts.key(from)?, accounts.key(to)?);
     store.change(|change| {
@@ -52,29 +56,75 @@ pub fn pay<S: Storage>(store: &Store<S>, from: &str, to: &str, cents: u64) -> io
         Ok(true)
     })
 }
+
+fn run() -> io::Result<()> {
+    let store = Store::new(Memory::new());
+    let accounts = Folder::root().folder("accounts")?;
+    store.change(|change| {
+        change.put(&accounts.key("ana")?, &Account { cents: 500 })?;
+        change.put(&accounts.key("ben")?, &Account { cents: 0 })
+    })?;
+    base::print(&format!("paid: {}, then: {}\n", pay(&store, "ana", "ben", 400)?, pay(&store, "ana", "ben", 400)?));
+    for (name, account) in store.list::<Account>(&accounts, "", 10)? {
+        base::print(&format!("{name}: {} cents\n", account.cents));
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
 ```
 
-The same function works with records in files, in PostgreSQL, and in memory for a test. The app picks one when it is built, and carries only that one.
+`pay` works the same with records in files, in PostgreSQL, and in memory. The app picks one when it is built, and carries only that one. CI builds this program on every change, and the compiler proves that it cannot panic.
 
-This comes from a trial of the design, where it was built and proved never to panic. Names may still change before the first release.
-
-## What it will do
+## What is in it
 
 | Part | What for |
 |---|---|
-| `change` | Read and write records, all or nothing |
-| `get`, `list` | Read one record, or a page of them, as your own types |
+| `Store::new(storage)` | Your records, kept in the storage that you give it |
+| `change` | Read and write any number of records, all or nothing |
+| `get`, `list` | One record, or one page of a folder, as your own types |
 | `Folder`, `Key` | Names in folders, so that one person's records never mix with another's |
-| `Store::memory()` | A store for tests, with nothing to set up |
-| `Storage` | Three functions to write for another kind of storage, and `check` to test it with |
+| `ready` | Whether the storage answers, for a health check |
+| `Store::memory()` | The same store in memory, for a test of your app |
+| `Storage`, `check` | Three functions to write for another kind of storage, and a test of everything that they promise |
 
-The code inside `change` may run more than once, so it should only read and write records. To do something else as well, such as sending an email, add a job with [rattle-jobs](https://github.com/jtrefry/rattle-jobs).
+Where the records can be:
 
-## Until it is here
+| Library | Records in |
+|---|---|
+| [rattle-store-files](https://github.com/jtrefry/rattle-store-files) | Files on your server's disk |
+| [rattle-store-postgres](https://github.com/jtrefry/rattle-store-postgres) | A PostgreSQL database |
+| `Memory`, in this one | Memory, until the program ends |
 
-`Store` in [rattle-tiny-api](https://github.com/jtrefry/rattle-tiny-api) keeps records today. It saves one record at a time.
+## What a change promises
 
-[What you can use today](https://github.com/jtrefry/rattle-framework/blob/main/docs/features.md) lists every feature of the family and where it is.
+- **All of it is saved, or none of it**, also when the power goes out half way.
+- **Nobody comes between.** If a record that it read has changed since, the work runs again on the new one. After 50 tries it gives up with an error.
+- **An error is as good as an answer.** "Not enough money" always comes from records that were all there at one moment.
+- **The work may run more than once.** So it should only read and write records. To send an email as well, add a job with [rattle-jobs](https://github.com/jtrefry/rattle-jobs).
+
+After an error from the storage itself, such as a lost connection, the change was saved whole or not at all, and you cannot know which. To be safe, read the record again.
+
+`list` is not part of a change. A name has 1 to 64 letters, digits, `-` or `_`, so a name that somebody sends can never leave its folder. Records are JSON, and a new field must be an `Option` if there are old records without it.
+
+## Use it in your app
+
+Add this to `MODULE.bazel`, and `@rattle_store//:store` to the `deps` in `BUILD.bazel`:
+
+```
+bazel_dep(name = "rattle_store")
+local_path_override(
+    module_name = "rattle_store",
+    path = "../rattle-store",
+)
+```
+
+Rattle has no package registry, so an app names the folder of each library it uses. It needs `rattle-base` and `rattle-json` the same way.
 
 ## See the family in a live game
 
@@ -82,17 +132,18 @@ The code inside `change` may run more than once, so it should only read and writ
 
 **[Play Rattle Trail now](https://rattletrail.com)**, free in your browser. It is a multiplayer 3D game, and the showcase for the whole family. Its accounts, scores, and snakes are in the store of Rattle Tiny API today, which this library will replace. The [game's code](https://github.com/jtrefry/rattle-trail) is open too.
 
-## Read this first
+## Read this before you ship
 
-- **Rattle is a research preview.** Anthropic says it is not security audited and should not be used in production. The same will go for this library.
-- **Rattle builds on x86-64 Linux.**
-- **There is no release date.** [The plan](https://github.com/jtrefry/rattle-framework/blob/main/docs/plan.md) has the order of work.
+- **Rattle is a research preview.** Anthropic says it is not security audited and should not be used in production. The same goes for this library.
+- **What is proved:** memory safety, and that no function here can panic, whatever it is given. The rest is tested, not proved. Rattle's [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) says what its proofs rest on.
+- **Running out of memory** still ends the process.
+- **No queries.** It finds records by name and lists folders in order. For questions about many records at once, use your own tables with [rattle-postgres](https://github.com/jtrefry/rattle-postgres).
 
 ## The family
 
-This library is one of many small ones, each with one job, so that an app carries only what it uses. It will be built on `rattle-json`, `rattle-base`. [rattle-framework](https://github.com/jtrefry/rattle-framework) has [the goals](https://github.com/jtrefry/rattle-framework/blob/main/docs/goals.md), and [how the libraries fit together](https://github.com/jtrefry/rattle-framework/blob/main/docs/dependencies.md).
+This library is one of many small ones, each with one job, so that an app carries only what it uses. It is built on [rattle-json](https://github.com/jtrefry/rattle-json) and [rattle-base](https://github.com/jtrefry/rattle-base). [rattle-framework](https://github.com/jtrefry/rattle-framework) has [the goals](https://github.com/jtrefry/rattle-framework/blob/main/docs/goals.md), and [how the libraries fit together](https://github.com/jtrefry/rattle-framework/blob/main/docs/dependencies.md).
 
-To work on this library, start with [AGENTS.md](AGENTS.md).
+To work on this library, start with [AGENTS.md](AGENTS.md), and test with `bazel test //...` on x86-64 Linux.
 
 The snake at the top is Harvest Moon. It was drawn with the tools of [Rattle Trail](https://github.com/jtrefry/rattle-trail), and is not in the game yet.
 

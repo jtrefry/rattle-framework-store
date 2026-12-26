@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "store",
+    const_eval = True,
+    # A test that fails has to panic. The library itself may not.
+    unproved_tests = ["tests"],
+    deps = [
+        "@rattle//library/std",
+        "@rattle_base//:base",
+        "@rattle_json//:json",
+    ],
+)
+
+rattle_test(
+    name = "store_test",
+    size = "small",
+    const_eval = True,
+    crate = ":store",
+    # Only the test modules above go unproved. `:store` is proved in full.
+    proved = False,
+)
+
+# The program in README.md.
+rattle_binary(
+    name = "pay",
+    const_eval = True,
+    root = "examples/pay.rt",
+    srcs = ["examples/pay.rt"],
+    deps = [
+        ":store",
+        "@rattle//library/std",
+        "@rattle_base//:base",
+        "@rattle_json//:json",
+    ],
+)
