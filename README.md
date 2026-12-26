@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/brand/banner.jpg" width="100%" alt="rattle-store: Records that change together, or not at all. The picture is of Harvest Moon, a dark red rattlesnake under an orange autumn moon.">
+</p>
+
 <h1 align="center">rattle-store</h1>
 
 <p align="center">
@@ -89,5 +93,7 @@ The code inside `change` may run more than once, so it should only read and writ
 This library is one of many small ones, each with one job, so that an app carries only what it uses. It will be built on `rattle-json`, `rattle-base`. [rattle-framework](https://github.com/jtrefry/rattle-framework) has [the goals](https://github.com/jtrefry/rattle-framework/blob/main/docs/goals.md), and [how the libraries fit together](https://github.com/jtrefry/rattle-framework/blob/main/docs/dependencies.md).
 
 To work on this library, start with [AGENTS.md](AGENTS.md).
+
+The snake at the top is Harvest Moon. It was drawn with the tools of [Rattle Trail](https://github.com/jtrefry/rattle-trail), and is not in the game yet.
 
 MIT License. See [LICENSE](LICENSE). An independent project, not affiliated with Anthropic.
