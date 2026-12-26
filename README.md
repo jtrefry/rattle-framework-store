@@ -16,14 +16,34 @@
 </p>
 
 <p align="center">
-  <a href="#an-example">Example</a> · <a href="#what-is-in-it">What is in it</a> · <a href="#what-a-change-promises">What a change promises</a> · <a href="#use-it-in-your-app">Use it</a> · <a href="https://github.com/jtrefry/rattle-framework">The whole family</a>
+  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#add-it-to-your-app">Add it to your app</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
 </p>
 
-Read some records, decide, and write some records. If anybody changed them in between, the store runs your code again with the new ones. There is no lock to take, and no half-finished change to clean up.
+## The design
 
-**Building an app?** Start one level up, where more is done for you: [rattle-web](https://github.com/jtrefry/rattle-web) for websites and web apps, or [rattle-tiny-api](https://github.com/jtrefry/rattle-tiny-api) for JSON APIs. They are frameworks for building with AI, where the compiler checks the work, and this library is one of the parts that you can add.
+A store keeps your app's data as records. A record is one of your own types, saved as JSON under a name such as `accounts/ana`.
+
+You make changes inside a function that you pass to `change`. In it, you read some records, decide what to do, and write some records. The store saves all the writes together, or none of them.
+
+This library does not decide where the records are kept. You choose that by adding a second library:
+
+| Library | Where records are kept |
+|---|---|
+| [rattle-store-files](https://github.com/jtrefry/rattle-store-files) | In files on your server |
+| [rattle-store-postgres](https://github.com/jtrefry/rattle-store-postgres) | In a PostgreSQL database |
+| `Memory`, which is included here | In memory, until the program ends. Useful for tests |
+
+**Building an app?** Start with a framework: [rattle-web](https://github.com/jtrefry/rattle-web) for websites, or [rattle-tiny-api](https://github.com/jtrefry/rattle-tiny-api) for JSON APIs. You can add this library to either one.
+
+## Why it is built this way
+
+Imagine moving money between two accounts. If the program stops after taking money from the first account, the money is gone. If two people pay from the same account at the same moment, one of the payments could overwrite the other. Saving everything together, and checking that nobody else changed the records in the meantime, prevents both problems.
+
+Where the data is kept is a separate library so that your app includes only the storage it uses. It also lets you start with files and move to PostgreSQL later by changing one line.
 
 ## An example
+
+This program moves money between two accounts. The second payment fails because there is not enough money left, so nothing changes.
 
 ```rust
 #![dialect(Rust)]
@@ -79,48 +99,47 @@ fn main() -> ExitCode {
 }
 ```
 
-`pay` works the same with records in files, in PostgreSQL, and in memory. The app picks one when it is built, and carries only that one. CI builds this program on every change, and the compiler proves that it cannot panic.
+`pay` works the same way with files, with PostgreSQL and in memory. CI builds this program on every change, and the compiler proves that it cannot panic.
 
-## What is in it
+## What is included
 
-| Part | What for |
+| Name | What it does |
 |---|---|
-| `Store::new(storage)` | Your records, kept in the storage that you give it |
-| `change` | Read and write any number of records, all or nothing |
-| `get`, `list` | One record, or one page of a folder, as your own types |
-| `Folder`, `Key` | Names in folders, so that one person's records never mix with another's |
-| `ready` | Whether the storage answers, for a health check |
-| `Store::memory()` | The same store in memory, for a test of your app |
-| `Storage`, `check` | Three functions to write for another kind of storage, and a test of everything that they promise |
+| `Store::new(storage)` | Creates a store that keeps records in the storage you give it |
+| `change` | Reads and writes any number of records, and saves them all together |
+| `get`, `list` | Reads one record, or one page of the records in a folder |
+| `Folder`, `Key` | Names for records. Give each user a folder of their own, so that their records never mix |
+| `ready` | Checks that the storage is working, for a health check |
+| `Store::memory()` | Creates a store in memory, to test your app |
+| `Storage`, `check` | The trait to implement for a new kind of storage, and a test that checks your implementation |
 
-Where the records can be:
+## What happens if two changes overlap
 
-| Library | Records in |
-|---|---|
-| [rattle-store-files](https://github.com/jtrefry/rattle-store-files) | Files on your server's disk |
-| [rattle-store-postgres](https://github.com/jtrefry/rattle-store-postgres) | A PostgreSQL database |
-| `Memory`, in this one | Memory, until the program ends |
+Before it saves, the store checks whether any record that your function read has changed since. If one has, it throws the writes away and runs your function again with the new data. After 50 tries it returns an error. In a web app, the visitor gets a `503` response.
 
-## What a change promises
+This has two consequences:
 
-- **All of it is saved, or none of it**, also when the power goes out half way.
-- **Nobody comes between.** If a record that it read has changed since, the work runs again on the new one. After 50 tries it gives up with an error.
-- **An error is as good as an answer.** "Not enough money" always comes from records that were all there at one moment.
-- **The work may run more than once.** So it should only read and write records. To send an email as well, add a job with [rattle-jobs](https://github.com/jtrefry/rattle-jobs).
+- **Your function may run more than once,** so it should only read and write records. To do something else as well, such as sending an email, add a job with [rattle-jobs](https://github.com/jtrefry/rattle-jobs).
+- **Errors that your function returns can be trusted too.** If it answers "not enough money", that was true for the saved data at that moment.
 
-After an error from the storage itself, such as a lost connection, the change was saved whole or not at all, and you cannot know which. To be safe, read the record again.
+## Good to know
 
-`list` is not part of a change. A name has 1 to 64 letters, digits, `-` or `_`, so a name that somebody sends can never leave its folder. Records are JSON, and a new field must be an `Option` if there are old records without it.
+- If the connection to the storage breaks during a save, you get an error, and the save either happened completely or not at all. Read the record again to find out which.
+- `list` cannot be used inside `change`.
+- A name can have 1 to 64 letters, digits, `-` or `_`. Because of that, a name that comes from a visitor can never point outside its folder.
+- If you add a field to a type that already has saved records, make it an `Option`. The old records do not have it.
 
-## Use it in your app
+## Add it to your app
 
-In an app that [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) started, this is all:
+If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this in the app's folder:
 
 ```sh
 python3 libs/rattle-framework/scripts/app.py add store
 ```
 
-In any other, add this to `MODULE.bazel`, and `@rattle_store//:store` to the `deps` in `BUILD.bazel`:
+It also adds any other libraries that this one needs.
+
+If you set up your app by hand, add this to `MODULE.bazel`, and add `@rattle_store//:store` to the `deps` in `BUILD.bazel`:
 
 ```
 bazel_dep(name = "rattle_store")
@@ -130,26 +149,25 @@ local_path_override(
 )
 ```
 
-Rattle has no package registry, so an app names the folder of each library it uses. It needs `rattle-base` and `rattle-json` the same way.
+Rattle does not have a package registry yet, so your app has to list the folder of every library it uses. Add entries for `rattle-base` and `rattle-json` in the same way.
 
-## See the family in a live game
+## See it in a real game
 
 [![A hiker on a forest path at a coiled golden rattlesnake, with a red ring that shows how far it can bite.](https://raw.githubusercontent.com/jtrefry/rattle-trail/main/docs/images/trail.jpg)](https://rattletrail.com)
 
 **[Play Rattle Trail now](https://rattletrail.com)**, free in your browser. It is a multiplayer 3D game, and the showcase for the whole family. Its accounts, scores, and snakes are in the store of Rattle Tiny API today, which this library will replace. The [game's code](https://github.com/jtrefry/rattle-trail) is open too.
 
-## Read this before you ship
+## Before you use it in production
 
-- **Rattle is a research preview.** Anthropic says it is not security audited and should not be used in production. The same goes for this library.
-- **What is proved:** memory safety, and that no function here can panic, whatever it is given. The rest is tested, not proved. Rattle's [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) says what its proofs rest on.
-- **Running out of memory** still ends the process.
-- **No queries.** It finds records by name and lists folders in order. For questions about many records at once, use your own tables with [rattle-postgres](https://github.com/jtrefry/rattle-postgres).
+- **Rattle is a research preview.** Anthropic says that it has not been security audited and should not be used in production. The same is true of this library.
+- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It does not prove that the library does the right thing. We use tests for that. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
+- **Running out of memory** still stops the program.
 
-## The family
+## More
 
-This library is one of many small ones, each with one job, so that an app carries only what it uses. It is built on [rattle-json](https://github.com/jtrefry/rattle-json) and [rattle-base](https://github.com/jtrefry/rattle-base). [rattle-framework](https://github.com/jtrefry/rattle-framework) has [the goals](https://github.com/jtrefry/rattle-framework/blob/main/docs/goals.md), and [how the libraries fit together](https://github.com/jtrefry/rattle-framework/blob/main/docs/dependencies.md).
+This is one of the small libraries that make up [rattle-framework](https://github.com/jtrefry/rattle-framework). Its documentation explains [the goals](https://github.com/jtrefry/rattle-framework/blob/main/docs/goals.md), [how the libraries fit together](https://github.com/jtrefry/rattle-framework/blob/main/docs/dependencies.md), and [every feature you can use today](https://github.com/jtrefry/rattle-framework/blob/main/docs/features.md).
 
-To work on this library, start with [AGENTS.md](AGENTS.md), and test with `bazel test //...` on x86-64 Linux.
+To work on this library, start with [AGENTS.md](AGENTS.md). Run the tests with `bazel test //...` on x86-64 Linux.
 
 The snake at the top is Harvest Moon. It was drawn with the tools of [Rattle Trail](https://github.com/jtrefry/rattle-trail), and is not in the game yet.
 

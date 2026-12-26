@@ -134,10 +134,11 @@ impl<S: Storage> Store<S> {
     }
 }
 
-/// Wait up to 2 ms, then 4, and so on to 32, so that competing changes spread
-/// out.
+/// Wait for a random time before trying again: up to 2 ms at first, then up to
+/// 4 ms, and so on up to 256 ms. When many threads change the same record, the
+/// longer waits spread them out, so that each one gets its turn.
 fn wait_a_little(attempt: u32) {
-    let most = 1000u64 << attempt.min(5);
+    let most = 1000u64 << attempt.min(8);
     let chance = u64::from(u16::from_be_bytes(random_bytes::<2>().unwrap_or([128, 0])));
     pause(Duration::from_micros(most.saturating_mul(chance) / 65536));
 }
