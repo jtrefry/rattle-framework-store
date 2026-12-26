@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/brand/banner.jpg" width="100%" alt="rattle-store: Records that change together, or not at all. The picture is of Harvest Moon, a dark red rattlesnake under an orange autumn moon.">
+  <img src="docs/brand/banner.jpg" width="100%" alt="rattle-store: Save several changes together, or none of them. The picture is of Harvest Moon, a dark red rattlesnake under an orange autumn moon.">
 </p>
 
 <h1 align="center">rattle-store</h1>
 
 <p align="center">
-  <b>Typed records for <a href="https://github.com/anthropics/rattle">Rattle</a> that change together, or not at all.</b>
+  <b>Saves the data of your <a href="https://github.com/anthropics/rattle">Rattle</a> app. Several changes are saved together, or not at all.</b>
 </p>
 
 <p align="center">
