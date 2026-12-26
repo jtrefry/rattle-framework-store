@@ -9,8 +9,8 @@ rattle_library(
     unproved_tests = ["tests"],
     deps = [
         "@rattle//library/std",
-        "@rattle_base//:base",
-        "@rattle_json//:json",
+        "@rattle_framework_base//:base",
+        "@rattle_framework_json//:json",
     ],
 )
 
@@ -32,7 +32,7 @@ rattle_binary(
     deps = [
         ":store",
         "@rattle//library/std",
-        "@rattle_base//:base",
-        "@rattle_json//:json",
+        "@rattle_framework_base//:base",
+        "@rattle_framework_json//:json",
     ],
 )
