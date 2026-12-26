@@ -6,8 +6,8 @@
 //! the changes together, or none of them. [`Folder`] and [`Key`] are the names
 //! of records.
 //!
-//! A [`Storage`] decides where the records are kept. `rattle-store-files` keeps
-//! them in files, `rattle-store-postgres` in PostgreSQL, and [`Memory`] in
+//! A [`Storage`] decides where the records are kept. `rattle-framework-store-files` keeps
+//! them in files, `rattle-framework-store-postgres` in PostgreSQL, and [`Memory`] in
 //! memory, for tests.
 //!
 //! The whole library is proved not to panic.

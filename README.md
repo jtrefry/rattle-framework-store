@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="docs/brand/banner.jpg" width="100%" alt="rattle-store: Save several changes together, or none of them. The picture is of Harvest Moon, a dark red rattlesnake under an orange autumn moon.">
+  <img src="docs/brand/banner.jpg" width="100%" alt="rattle-framework-store: Save several changes together, or none of them. The picture is of Harvest Moon, a dark red rattlesnake under an orange autumn moon.">
 </p>
 
-<h1 align="center">rattle-store</h1>
+<h1 align="center">rattle-framework-store</h1>
 
 <p align="center">
   <b>Saves the data of your <a href="https://github.com/anthropics/rattle">Rattle</a> app. Several changes are saved together, or not at all.</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/jtrefry/rattle-store/actions/workflows/test.yml"><img src="https://github.com/jtrefry/rattle-store/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/jtrefry/rattle-framework-store/actions/workflows/test.yml"><img src="https://github.com/jtrefry/rattle-framework-store/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
   <img src="https://img.shields.io/badge/never_panics-proved-12a071" alt="Never panics: proved">
   <img src="https://img.shields.io/badge/status-research_preview-orange" alt="Status: research preview">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
@@ -29,11 +29,11 @@ This library does not decide where the records are kept. You choose that by addi
 
 | Library | Where records are kept |
 |---|---|
-| [rattle-store-files](https://github.com/jtrefry/rattle-store-files) | In files on your server |
-| [rattle-store-postgres](https://github.com/jtrefry/rattle-store-postgres) | In a PostgreSQL database |
+| [rattle-framework-store-files](https://github.com/jtrefry/rattle-framework-store-files) | In files on your server |
+| [rattle-framework-store-postgres](https://github.com/jtrefry/rattle-framework-store-postgres) | In a PostgreSQL database |
 | `Memory`, which is included here | In memory, until the program ends. Useful for tests |
 
-**Building an app?** Start with a framework: [rattle-web](https://github.com/jtrefry/rattle-web) for websites, or [rattle-tiny-api](https://github.com/jtrefry/rattle-tiny-api) for JSON APIs. You can add this library to either one.
+**Building an app?** Start with a framework: [rattle-framework-web](https://github.com/jtrefry/rattle-framework-web) for websites, or [rattle-framework-api](https://github.com/jtrefry/rattle-framework-api) for JSON APIs. You can add this library to either one.
 
 ## Why it is built this way
 
@@ -119,7 +119,7 @@ Before it saves, the store checks whether any record that your function read has
 
 This has two consequences:
 
-- **Your function may run more than once,** so it should only read and write records. To do something else as well, such as sending an email, add a job with [rattle-jobs](https://github.com/jtrefry/rattle-jobs).
+- **Your function may run more than once,** so it should only read and write records. To do something else as well, such as sending an email, add a job with [rattle-framework-jobs](https://github.com/jtrefry/rattle-framework-jobs).
 - **Errors that your function returns can be trusted too.** If it answers "not enough money", that was true for the saved data at that moment.
 
 ## Good to know
@@ -145,17 +145,17 @@ If you set up your app by hand, add this to `MODULE.bazel`, and add `@rattle_fra
 bazel_dep(name = "rattle_framework_store")
 local_path_override(
     module_name = "rattle_framework_store",
-    path = "../rattle-store",
+    path = "../rattle-framework-store",
 )
 ```
 
-Rattle does not have a package registry yet, so your app has to list the folder of every library it uses. Add entries for `rattle-base` and `rattle-json` in the same way.
+Rattle does not have a package registry yet, so your app has to list the folder of every library it uses. Add entries for `rattle-framework-base` and `rattle-framework-json` in the same way.
 
 ## See it in a real game
 
 [![A hiker on a forest path at a coiled golden rattlesnake, with a red ring that shows how far it can bite.](https://raw.githubusercontent.com/jtrefry/rattle-trail/main/docs/images/trail.jpg)](https://rattletrail.com)
 
-**[Play Rattle Trail now](https://rattletrail.com)**, free in your browser. It is a multiplayer 3D game, and the showcase for the whole family. Its accounts, scores, and snakes are in the store of Rattle Tiny API today, which this library will replace. The [game's code](https://github.com/jtrefry/rattle-trail) is open too.
+**[Play Rattle Trail now](https://rattletrail.com)**, free in your browser. It is a multiplayer 3D game, and the showcase for the whole family. Its accounts, scores, and snakes are in the store of Rattle API today, which this library will replace. The [game's code](https://github.com/jtrefry/rattle-trail) is open too.
 
 ## Before you use it in production
 
