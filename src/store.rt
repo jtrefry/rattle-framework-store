@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MIT
+
+//! Reading, and changes that are saved whole or not at all.
+
+use std::io;
+use std::time::Duration;
+
+use base::{pause, random_bytes};
+use json::{FromJson, ToJson};
+
+use crate::key::{Folder, Key};
+use crate::memory::Memory;
+
+/// One kind of storage. Implement it to keep records somewhere new, and run
+/// [`check`](crate::check) on it in a test.
+pub trait Storage {
+    /// The text of a record.
+    fn load(&self, key: &Key) -> io::Result<Option<String>>;
+
+    /// The names and texts of the records in `folder` whose names come after
+    /// `after`, in the order of their bytes, and at most `limit` of them.
+    fn list(&self, folder: &Folder, after: &str, limit: usize) -> io::Result<Vec<(String, String)>>;
+
+    /// If every record in `read` still has that text, save all of `writes` and
+    /// answer `true`. Otherwise save nothing and answer `false`. After an
+    /// error, either all of them are saved or none.
+    fn save(&self, read: &[(Key, Option<String>)], writes: &[(Key, Option<String>)]) -> io::Result<bool>;
+}
+
+/// Records of JSON types, kept in `S`, or in memory in a test.
+pub struct Store<S>(Place<S>);
+
+enum Place<S> {
+    Real(S),
+    Memory(Memory),
+}
+
+impl<S: Storage> Storage for Place<S> {
+    fn load(&self, key: &Key) -> io::Result<Option<String>> {
+        match self {
+            Place::Real(storage) => storage.load(key),
+            Place::Memory(memory) => memory.load(key),
+        }
+    }
+
+    fn list(&self, folder: &Folder, after: &str, limit: usize) -> io::Result<Vec<(String, String)>> {
+        match self {
+            Place::Real(storage) => storage.list(folder, after, limit),
+            Place::Memory(memory) => memory.list(folder, after, limit),
+        }
+    }
+
+    fn save(&self, read: &[(Key, Option<String>)], writes: &[(Key, Option<String>)]) -> io::Result<bool> {
+        match self {
+            Place::Real(storage) => storage.save(read, writes),
+            Place::Memory(memory) => memory.save(read, writes),
+        }
+    }
+}
+
+/// What a change has read, and what it will write.
+pub struct Change<'a, S> {
+    storage: &'a Place<S>,
+    read: Vec<(Key, Option<String>)>,
+    writes: Vec<(Key, Option<String>)>,
+}
+
+fn parsed<T: FromJson>(text: &str) -> io::Result<T> {
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, "a record does not have its type's shape");
+    let value = json::from_slice(text.as_bytes()).map_err(|_| bad())?;
+    json::from_value(&value).map_err(|_| bad())
+}
+
+/// How often a change runs again before it gives up.
+const TRIES: u32 = 50;
+
+impl<S: Storage> Store<S> {
+    /// Keep records in `storage`.
+    pub fn new(storage: S) -> Store<S> {
+        Store(Place::Real(storage))
+    }
+
+    /// Keep records in memory, to test an app that uses `S`.
+    pub fn memory() -> Store<S> {
+        Store(Place::Memory(Memory::new()))
+    }
+
+    /// Whether the storage answers.
+    pub fn ready(&self) -> io::Result<()> {
+        self.0.load(&Folder::root().key("ready")?).map(|_| ())
+    }
+
+    /// The record at `key`. To read one and then write, use
+    /// [`Store::change`].
+    pub fn get<T: FromJson>(&self, key: &Key) -> io::Result<Option<T>> {
+        match self.0.load(key)? {
+            Some(text) => parsed(&text).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// One page of a folder's records, with their names. Pass `""` as `after`
+    /// for the first page, then the last name of the page before.
+    pub fn list<T: FromJson>(&self, folder: &Folder, after: &str, limit: usize) -> io::Result<Vec<(String, T)>> {
+        let mut all = Vec::new();
+        for (name, text) in self.0.list(folder, after, limit)? {
+            all.push((name, parsed(&text)?));
+        }
+        Ok(all)
+    }
+
+    /// Run `work`, then save all that it wrote, or nothing. If a record that
+    /// it read has changed since, it runs again. So it must do nothing but
+    /// read and write records.
+    ///
+    /// Its answer, an error too, always comes from records that were all there
+    /// at one moment. After 50 tries it gives up, with
+    /// [`TimedOut`](io::ErrorKind::TimedOut).
+    pub fn change<T, E: From<io::Error>, F: Fn(&mut Change<'_, S>) -> Result<T, E>>(&self, work: F) -> Result<T, E> {
+        for attempt in 0..TRIES {
+            if attempt > 0 {
+                wait_a_little(attempt);
+            }
+            let mut change = Change { storage: &self.0, read: Vec::new(), writes: Vec::new() };
+            let answer = work(&mut change);
+            if answer.is_err() {
+                change.writes.clear();
+            }
+            if self.0.save(&change.read, &change.writes)? {
+                return answer;
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::TimedOut, "the records kept changing").into())
+    }
+}
+
+/// Wait up to 2 ms, then 4, and so on to 32, so that competing changes spread
+/// out.
+fn wait_a_little(attempt: u32) {
+    let most = 1000u64 << attempt.min(5);
+    let chance = u64::from(u16::from_be_bytes(random_bytes::<2>().unwrap_or([128, 0])));
+    pause(Duration::from_micros(most.saturating_mul(chance) / 65536));
+}
+
+impl<'a, S: Storage> Change<'a, S> {
+    /// The record at `key`, with what this change wrote.
+    pub fn get<T: FromJson>(&mut self, key: &Key) -> io::Result<Option<T>> {
+        let mine = self.writes.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone());
+        let text = match mine {
+            Some(text) => text,
+            None => match self.read.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone()) {
+                Some(text) => text,
+                None => {
+                    let text = self.storage.load(key)?;
+                    self.read.push((key.clone(), text.clone()));
+                    text
+                }
+            },
+        };
+        match text {
+            Some(text) => parsed(&text).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Save `record` at `key`, if the change is saved.
+    pub fn put<T: ToJson>(&mut self, key: &Key, record: &T) -> io::Result<()> {
+        let text = json::to_string(&record.to_json())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a record cannot be written as JSON"))?;
+        self.write(key, Some(text));
+        Ok(())
+    }
+
+    /// Remove the record at `key`, if the change is saved.
+    pub fn remove(&mut self, key: &Key) {
+        self.write(key, None);
+    }
+
+    fn write(&mut self, key: &Key, text: Option<String>) {
+        self.writes.retain(|(name, _)| name != key);
+        self.writes.push((key.clone(), text));
+    }
+}

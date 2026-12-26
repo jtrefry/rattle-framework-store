@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+//! Names of records and of the folders that they are in.
+
+use std::io;
+
+/// The longest key, folders included.
+const MOST_BYTES: usize = 200;
+
+/// Where a record is. It can only be made from names that are safe in a file
+/// name and in a URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key(String);
+
+/// Holds records, and other folders. A folder's records are only its own:
+/// those of `ana` never include those of `ana-b`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Folder(String);
+
+fn joined(folder: &str, name: &str) -> io::Result<String> {
+    let safe = !name.is_empty()
+        && name.len() <= 64
+        && folder.len().saturating_add(name.len()) < MOST_BYTES
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    if safe {
+        Ok(format!("{folder}{name}"))
+    } else {
+        Err(io::Error::new(io::ErrorKind::InvalidInput, "a name has 1 to 64 letters, digits, - or _"))
+    }
+}
+
+impl Folder {
+    /// The folder that all others are in.
+    pub fn root() -> Folder {
+        Folder(String::new())
+    }
+
+    /// The folder `name` in this one. It exists once it has a record.
+    pub fn folder(&self, name: &str) -> io::Result<Folder> {
+        Ok(Folder(format!("{}/", joined(&self.0, name)?)))
+    }
+
+    /// The record `name` in this folder.
+    pub fn key(&self, name: &str) -> io::Result<Key> {
+        joined(&self.0, name).map(Key)
+    }
+
+    /// Every folder on the way, each followed by `/`.
+    pub fn path(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Key {
+    /// The folders and the name, with `/` between.
+    pub fn path(&self) -> &str {
+        &self.0
+    }
+}

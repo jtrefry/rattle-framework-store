@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+//! What every kind of storage must do.
+
+use std::io;
+
+use crate::key::{Folder, Key};
+use crate::store::Storage;
+
+fn want(right: bool, what: &str) -> io::Result<()> {
+    if right { Ok(()) } else { Err(io::Error::new(io::ErrorKind::Other, what)) }
+}
+
+fn put(key: &Key, text: &str) -> (Key, Option<String>) {
+    (key.clone(), Some(text.to_string()))
+}
+
+/// Try everything that [`Storage`] promises in `space`, which must be empty,
+/// and say what is wrong.
+pub fn check<S: Storage>(storage: &S, space: &Folder) -> io::Result<()> {
+    let one = space.key("one")?;
+    let two = space.key("two")?;
+    want(storage.load(&one)?.is_none(), "a record that nobody wrote is there")?;
+    want(storage.save(&[(one.clone(), None)], &[put(&one, "1"), put(&two, "1")])?, "a first save is refused")?;
+    want(storage.load(&one)?.as_deref() == Some("1"), "a saved record is not there")?;
+    want(!storage.save(&[(one.clone(), None)], &[put(&one, "2")])?, "a record that has appeared is not noticed")?;
+    let stale = [(one.clone(), Some("1".to_string())), (two.clone(), Some("0".to_string()))];
+    want(!storage.save(&stale, &[put(&one, "3"), put(&two, "3")])?, "a changed record is not noticed")?;
+    want(storage.load(&one)?.as_deref() == Some("1"), "a refused save wrote something")?;
+    let odd = "\u{0}'\"\\ \n\u{1F40D} $1 %";
+    let odd = odd.trim_start_matches('\u{0}');
+    want(storage.save(&[(one.clone(), Some("1".to_string()))], &[put(&one, odd), (two.clone(), None)])?, "a save is refused")?;
+    want(storage.load(&one)?.as_deref() == Some(odd), "a text came back changed")?;
+    want(storage.load(&two)?.is_none(), "a removed record is still there")?;
+    want(storage.save(&[(two.clone(), None)], &[(two.clone(), None)])?, "removing nothing is refused")?;
+    want(storage.save(&[(one.clone(), Some(odd.to_string()))], &[])?, "a change that only reads is refused")?;
+    want(!storage.save(&[(one.clone(), Some("9".to_string()))], &[])?, "a change that only reads is not checked")?;
+
+    // Names that sort differently in many languages, and an owner whose name starts with another's.
+    let ana = space.folder("ana")?;
+    let other = space.folder("ana-b")?;
+    let names = ["B", "_", "a", "a-1", "a1", "b"];
+    let mut writes = vec![put(&other.key("x")?, "other"), put(&ana.folder("deep")?.key("y")?, "deep"), put(&space.key("ana")?, "same name")];
+    for name in names.iter().rev() {
+        writes.push(put(&ana.key(name)?, name));
+    }
+    want(storage.save(&[], &writes)?, "a save of many is refused")?;
+    let mut ordered = names;
+    ordered.sort_unstable();
+    let found: Vec<String> = storage.list(&ana, "", 100)?.into_iter().map(|(name, _)| name).collect();
+    want(found == ordered, "a list is not in the order of bytes, or has records of another folder")?;
+    want(storage.list(&ana, "", 100)?.iter().all(|(name, text)| name == text), "a list has the wrong texts")?;
+    let page: Vec<String> = storage.list(&ana, "_", 2)?.into_iter().map(|(name, _)| name).collect();
+    want(page == ["a", "a-1"], "a page does not start after its name, or is too long")?;
+    want(storage.list(&space.folder("nobody")?, "", 10)?.is_empty(), "an empty folder has records")?;
+    want(storage.load(&space.key("ana")?)?.as_deref() == Some("same name"), "a folder hides a record of its name")
+}
