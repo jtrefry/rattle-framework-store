@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-//! Records by key, wherever the app chooses to keep them.
+//! Saves your app's data as records, each under a name.
 //!
-//! [`Store::change`] reads and writes any number of records, all or nothing.
-//! [`Folder`] and [`Key`] name them. Where they are kept is a [`Storage`]:
-//! `rattle-store-files` and `rattle-store-postgres` have one each, and
-//! [`Memory`] is for tests.
+//! [`Store::change`] reads and writes any number of records. It saves all of
+//! the changes together, or none of them. [`Folder`] and [`Key`] are the names
+//! of records.
+//!
+//! A [`Storage`] decides where the records are kept. `rattle-store-files` keeps
+//! them in files, `rattle-store-postgres` in PostgreSQL, and [`Memory`] in
+//! memory, for tests.
 //!
 //! The whole library is proved not to panic.
 
