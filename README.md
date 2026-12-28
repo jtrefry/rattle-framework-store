@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#add-it-to-your-app">Add it to your app</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
+  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#how-do-you-add-this-library-to-your-app">Add it to your app</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
 </p>
 
 ## The design
@@ -129,17 +129,19 @@ This has two consequences:
 - A name can have 1 to 64 letters, digits, `-` or `_`. Because of that, a name that comes from a visitor can never point outside its folder.
 - If you add a field to a type that already has saved records, make it an `Option`. The old records do not have it.
 
-## Add it to your app
+## How do you add this library to your app?
 
-If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this in the app's folder:
+If you created the app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), a script adds this library and any other libraries that it needs. If you set up the app by hand, you clone this library and point Bazel at that folder, or you use the unofficial community registry. [Start an app](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) has the shared instructions for those two ways. This library's module is `rattle_framework_store`.
+
+If you created your app with rattle-framework, run this in the app's folder:
 
 ```sh
 python3 libs/rattle-framework/scripts/app.py add store
 ```
 
-It also adds any other libraries that this one needs.
+The script also adds `rattle-framework-base` and `rattle-framework-json`, because this library needs them.
 
-If you set up your app by hand, add this to `MODULE.bazel`, and add `@rattle_framework_store//:store` to the `deps` in `BUILD.bazel`:
+If you set up your app by hand and you clone the library, put this library next to the app. Then add this to `MODULE.bazel`, and add `@rattle_framework_store//:store` to the `deps` in `BUILD.bazel`:
 
 ```
 bazel_dep(name = "rattle_framework_store")
@@ -149,7 +151,7 @@ local_path_override(
 )
 ```
 
-[Start an app](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) has the shared registry and clone instructions for `rattle_framework_store`. Add entries for `rattle-framework-base` and `rattle-framework-json` in the same way.
+Add entries for `rattle-framework-base` and `rattle-framework-json` in the same way.
 
 ## See it in a real game
 
