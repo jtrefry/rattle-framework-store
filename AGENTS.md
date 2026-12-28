@@ -5,5 +5,7 @@
 - Its one job: what storage must do, records that change together, and records in memory for tests. Anything else belongs in another library.
 - It may be built on `rattle-framework-json`, `rattle-framework-base`, and nothing else.
 - What storage must do is in `src/check.rt`. A new promise in `Storage` needs a line there, so that every kind of storage is tested for it.
+- **A record's name can't lead out of its folder.** Every `Key` and every `Folder` but the first is made by `joined`, whose contract says which names are taken and which are refused.
+- Test two changes that meet each other, and a record that is read as another type.
 - `README.md` shows `examples/pay.rt`. CI fails if they differ.
 - A change is done when `bazel test //...` passes on Linux.
