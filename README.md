@@ -149,7 +149,7 @@ local_path_override(
 )
 ```
 
-Rattle does not have a package registry yet, so your app has to list the folder of every library it uses. Add entries for `rattle-framework-base` and `rattle-framework-json` in the same way.
+[Start an app](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) has the shared registry and clone instructions for `rattle_framework_store`. Add entries for `rattle-framework-base` and `rattle-framework-json` in the same way.
 
 ## See it in a real game
 
