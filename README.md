@@ -16,32 +16,32 @@
 </p>
 
 <p align="center">
-  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#add-it-to-your-app">Add it to your app</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
+  <a href="#what-does-a-store-do">What does a store do?</a> · <a href="#how-do-you-move-money-between-two-accounts">Example</a> · <a href="#what-does-this-library-include">What does this library include?</a> · <a href="#how-do-you-add-it-to-your-app">How do you add it to your app?</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
 </p>
 
-## The design
+## What does a store do?
 
 A store keeps your app's data as records. A record is one of your own types, saved as JSON under a name such as `accounts/ana`.
 
-You make changes inside a function that you pass to `change`. In it, you read some records, decide what to do, and write some records. The store saves all the writes together, or none of them.
+You make changes inside a function that you pass to `change`. In that function, you read some records, decide what to do, and write some records. The store saves all of the writes together, or it saves none of them.
 
 This library does not decide where the records are kept. You choose that by adding a second library:
 
 | Library | Where records are kept |
 |---|---|
-| [rattle-framework-store-files](https://github.com/jtrefry/rattle-framework-store-files) | In files on your server |
-| [rattle-framework-store-postgres](https://github.com/jtrefry/rattle-framework-store-postgres) | In a PostgreSQL database |
-| `Memory`, which is included here | In memory, until the program ends. Useful for tests |
+| [rattle-framework-store-files](https://github.com/jtrefry/rattle-framework-store-files) | The records are kept in files on your server. |
+| [rattle-framework-store-postgres](https://github.com/jtrefry/rattle-framework-store-postgres) | The records are kept in a PostgreSQL database. |
+| `Memory`, which is included here | The records are kept in memory until the program ends. This is useful for tests. |
 
-**Building an app?** Start with a framework: [rattle-framework-web](https://github.com/jtrefry/rattle-framework-web) for websites, or [rattle-framework-api](https://github.com/jtrefry/rattle-framework-api) for JSON APIs. You can add this library to either one.
+If you are building an app, start with a framework: [rattle-framework-web](https://github.com/jtrefry/rattle-framework-web) for websites, or [rattle-framework-api](https://github.com/jtrefry/rattle-framework-api) for JSON APIs. You can add this library to either one.
 
-## Why it is built this way
+## Why does the store save several changes together?
 
-Imagine moving money between two accounts. If the program stops after taking money from the first account, the money is gone. If two people pay from the same account at the same moment, one of the payments could overwrite the other. Saving everything together, and checking that nobody else changed the records in the meantime, prevents both problems.
+Imagine moving money between two accounts. If the program stops after taking money from the first account, the money is gone. If two people pay from the same account at the same moment, one of the payments could overwrite the other. Saving every write together, and checking that nobody else changed the records in the meantime, prevents both problems.
 
-Where the data is kept is a separate library so that your app includes only the storage it uses. It also lets you start with files and move to PostgreSQL later by changing one line.
+The place where the data is kept is a separate library, so that your app includes only the storage it uses. You can start with files and later move to PostgreSQL by changing one line.
 
-## An example
+## How do you move money between two accounts?
 
 This program moves money between two accounts. The second payment fails because there is not enough money left, so nothing changes.
 
@@ -99,37 +99,37 @@ fn main() -> ExitCode {
 }
 ```
 
-`pay` works the same way with files, with PostgreSQL and in memory. CI builds this program on every change, and the compiler proves that it cannot panic.
+`pay` works the same way with files, with PostgreSQL, and in memory. CI builds this program on every change, and the compiler proves that it cannot panic.
 
-## What is included
+## What does this library include?
 
 | Name | What it does |
 |---|---|
-| `Store::new(storage)` | Creates a store that keeps records in the storage you give it |
-| `change` | Reads and writes any number of records, and saves them all together |
-| `get`, `list` | Reads one record, or one page of the records in a folder |
-| `Folder`, `Key` | Names for records. Give each user a folder of their own, so that their records never mix |
-| `ready` | Checks that the storage is working, for a health check |
-| `Store::memory()` | Creates a store in memory, to test your app |
-| `Storage`, `check` | The trait to implement for a new kind of storage, and a test that checks your implementation |
+| `Store::new(storage)` | Creates a store that keeps records in the storage you give it. |
+| `change` | Reads and writes any number of records, and saves them all together. |
+| `get`, `list` | Reads one record, or one page of the records in a folder. |
+| `Folder`, `Key` | These are the names for records. Give each user a folder of their own, so that their records never mix. |
+| `ready` | Checks that the storage is working, for a health check. |
+| `Store::memory()` | Creates a store in memory, to test your app. |
+| `Storage`, `check` | `Storage` is the trait to implement for a new kind of storage. `check` is a test that checks your implementation. |
 
-## What happens if two changes overlap
+## What happens if two changes overlap?
 
 Before it saves, the store checks whether any record that your function read has changed since. If one has, it throws the writes away and runs your function again with the new data. After 50 tries it returns an error. In a web app, the visitor gets a `503` response.
 
 This has two consequences:
 
-- **Your function may run more than once,** so it should only read and write records. To do something else as well, such as sending an email, add a job with [rattle-framework-jobs](https://github.com/jtrefry/rattle-framework-jobs).
-- **Errors that your function returns can be trusted too.** If it answers "not enough money", that was true for the saved data at that moment.
+- Your function may run more than once, so it should only read and write records. To do something else as well, such as sending an email, add a job with [rattle-framework-jobs](https://github.com/jtrefry/rattle-framework-jobs).
+- Errors that your function returns can be trusted too. If it answers "not enough money", that was true for the saved data at that moment.
 
-## Good to know
+## What else should you know?
 
 - If the connection to the storage breaks during a save, you get an error, and the save either happened completely or not at all. Read the record again to find out which.
-- `list` cannot be used inside `change`.
+- You cannot use `list` inside `change`.
 - A name can have 1 to 64 letters, digits, `-` or `_`. Because of that, a name that comes from a visitor can never point outside its folder.
-- If you add a field to a type that already has saved records, make it an `Option`. The old records do not have it.
+- If you add a field to a type that already has saved records, make it an `Option`. The old records do not have that field.
 
-## Add it to your app
+## How do you add it to your app?
 
 If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this in the app's folder:
 
@@ -137,7 +137,7 @@ If you created your app with [rattle-framework](https://github.com/jtrefry/rattl
 python3 libs/rattle-framework/scripts/app.py add store
 ```
 
-It also adds any other libraries that this one needs.
+The script also adds any other libraries that this one needs.
 
 If you set up your app by hand, add this to `MODULE.bazel`, and add `@rattle_framework_store//:store` to the `deps` in `BUILD.bazel`:
 
@@ -157,18 +157,18 @@ Rattle does not have a package registry yet, so your app has to list the folder 
 
 **[Play Rattle Trail now](https://rattletrail.com)**, free in your browser. It is a multiplayer 3D game, and the showcase for the whole family. Its accounts, scores, and snakes are saved with this library. The [game's code](https://github.com/jtrefry/rattle-trail) is open too.
 
-## Before you use it in production
+## What should you know before you use it in production?
 
 - **Rattle is a research preview.** Anthropic says that it has not been security audited and should not be used in production. The same is true of this library.
 - **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It does not prove that the library does the right thing. We use tests for that. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
-- **Running out of memory** still stops the program.
+- Running out of memory still stops the program.
 
-## More
+## Where can you read more?
 
 This is one of the small libraries that make up [rattle-framework](https://github.com/jtrefry/rattle-framework). Its documentation explains [the goals](https://github.com/jtrefry/rattle-framework/blob/main/docs/goals.md), [how the libraries fit together](https://github.com/jtrefry/rattle-framework/blob/main/docs/dependencies.md), and [every feature you can use today](https://github.com/jtrefry/rattle-framework/blob/main/docs/features.md).
 
 To work on this library, start with [AGENTS.md](AGENTS.md). Run the tests with `bazel test //...` on x86-64 Linux.
 
-The snake at the top is Harvest Moon. It was drawn with the tools of [Rattle Trail](https://github.com/jtrefry/rattle-trail), and is not in the game yet.
+The snake at the top is Harvest Moon. It was drawn with the tools of [Rattle Trail](https://github.com/jtrefry/rattle-trail), and it is not in the game yet.
 
-MIT License. See [LICENSE](LICENSE). An independent project, not affiliated with Anthropic.
+This library uses the MIT License. See [LICENSE](LICENSE). It is an independent project, and it is not affiliated with Anthropic.
