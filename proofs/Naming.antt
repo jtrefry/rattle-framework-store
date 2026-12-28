@@ -1,0 +1,43 @@
+-- SPDX-License-Identifier: MIT
+
+from RattleGenerated.Prelude use ThisTarget
+mod Naming {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌<◌
+from Rattle.core.specs.Lemmas.Traits.Listing use all_pass, items
+use Rattle.store.crate.needs {𝓁} as needs
+from Rattle.store.specs use IsName, is_safe
+from native.List use length
+from std.Bool use true
+from std.List use append-nil, ◌++◌
+from std.Logic use inl, inr, ◌↔◌
+from std.Path use refl, ◌≡◌
+
+pub key-joined-returns : needs.key-joined-returns-goal
+key-joined-returns k =
+    let folder = k.args.folder.now in
+    let name = k.args.name.now in
+    let empty = k.is_empty.ensures.value in
+    let safe : (k.after-if-not-is_empty.safe ≡ true) ↔ (IsName name × length folder + length name < 200) =
+      elim k.after-if-not-is_empty.branch [
+        | inl way ↦
+            let each = all_pass {test = is_safe} way.all.ensures.value (items way.bytes.ensures.value) grind in
+            grind (each, empty)
+        | inr way ↦ elim way.not-then-not-is_empty.branch [
+            | inl is ↦ grind (empty, is.if-not-is_empty.is)
+            | inr (inl is) ↦ grind (is.len.ensures.value, is.if-len-le64.is)
+            | inr (inr (inl is)) ↦ grind (is.saturating_add.ensures.bounds, is.if-saturating_add-lt200.is)
+            | inr (inr (inr is)) ↦
+                let each = all_pass {test = is_safe} is.all.ensures.value (items is.bytes.ensures.value) grind in
+                grind (each, is.if-all.is)
+          ]
+      ] in
+    elim k.if-safe.branch [
+      | inl way ↦
+          let start = way.format!new.ensures.value in
+          let first = way.format!display.ensures.value refl start.0 in
+          let second = way.format!display-then-safe.ensures.value refl first.0 in
+          let text : way.format!format.result ≡ folder ++ name =
+            grind (way.format!format.ensures.value, start.2, first.2 start.1, second.2 first.1, append-nil) in
+          rw way.value-is (text, (safe.0 way.if-safe.is).0)
+      | inr way ↦ rw way.value-is (λ good. grind (safe.1, good, way.if-safe.is))
+    ]

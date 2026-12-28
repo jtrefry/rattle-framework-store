@@ -27,7 +27,10 @@ rattle_test(
 rattle_binary(
     name = "pay",
     const_eval = True,
+    # What an app has: the files in proofs/ and specs/ are about this library.
+    proofs = ["//examples/common:proofs/Lib.antt"],
     root = "examples/pay.rt",
+    specs = [],
     srcs = ["examples/pay.rt"],
     deps = [
         ":store",
