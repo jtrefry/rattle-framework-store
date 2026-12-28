@@ -70,3 +70,35 @@ fn a_change_sees_its_own_writes_and_an_error_saves_nothing() {
     assert!(failed.is_err());
     assert!(store.get::<i64>(&key).unwrap().is_none());
 }
+
+#[test]
+fn a_record_of_another_type_is_an_error_and_stays() {
+    let store = Store::new(Memory::new());
+    let folder = Folder::root().folder("mixed").unwrap();
+    let (number, word) = (folder.key("a").unwrap(), folder.key("b").unwrap());
+    store.change(|c| -> io::Result<()> { c.put(&number, &7i64)?; c.put(&word, &"seven".to_string()) }).unwrap();
+    assert_eq!(store.list::<i64>(&folder, "", 1).unwrap(), [("a".to_string(), 7)]);
+    assert_eq!(store.list::<i64>(&folder, "", 2).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    assert_eq!(store.list::<String>(&folder, "a", 2).unwrap(), [("b".to_string(), "seven".to_string())]);
+    let read = store.change(|c| c.get::<i64>(&word));
+    assert_eq!(read.unwrap_err().kind(), io::ErrorKind::InvalidData);
+}
+
+/// Somebody else saves while a change is at work.
+#[test]
+fn a_change_whose_record_changed_meanwhile_runs_again() {
+    let store = Store::new(Memory::new());
+    let key = Folder::root().key("count").unwrap();
+    let runs = std::cell::Cell::new(0);
+    let answer = store.change(|change| -> io::Result<i64> {
+        let count = change.get::<i64>(&key)?.unwrap_or(0) + 1;
+        runs.set(runs.get() + 1);
+        if runs.get() == 1 {
+            store.change(|other| other.put(&key, &10i64))?;
+        }
+        change.put(&key, &count)?;
+        Ok(count)
+    });
+    assert_eq!((answer.unwrap(), runs.get()), (11, 2));
+    assert_eq!(store.list::<i64>(&Folder::root(), "", 9).unwrap(), [("count".to_string(), 11)]);
+}
