@@ -1,0 +1,18 @@
+-- SPDX-License-Identifier: MIT
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Text.Char use is_ascii_alphanumeric
+from RattleLanguage.Options use all
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, true, ◌||◌
+from std.List use List
+from std.Path use ◌≡◌
+
+-- Letters, digits, `-` and `_`. So no name has a `/` in it, and none is `..`.
+abbrev pub is_safe : ℕ → Bool
+is_safe byte = is_ascii_alphanumeric byte || eqb byte 45 || eqb byte 95
+
+-- What a record or a folder may be called.
+abbrev pub IsName : List ℕ → Type 0
+IsName name = (0 < length name) × (length name ≤ 64) × (all is_safe name ≡ true)

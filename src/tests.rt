@@ -4,7 +4,7 @@ use std::io;
 use std::sync::Arc;
 use std::thread;
 
-use crate::{check, Folder, Key, Memory, Store};
+use crate::{check, Folder, Key, Memory, Storage, Store};
 
 #[test]
 fn memory_does_what_storage_must() {
@@ -69,4 +69,78 @@ fn a_change_sees_its_own_writes_and_an_error_saves_nothing() {
     });
     assert!(failed.is_err());
     assert!(store.get::<i64>(&key).unwrap().is_none());
+}
+
+#[test]
+fn a_record_of_another_type_is_an_error_and_stays() {
+    let store = Store::new(Memory::new());
+    let folder = Folder::root().folder("mixed").unwrap();
+    let (number, word) = (folder.key("a").unwrap(), folder.key("b").unwrap());
+    store.change(|c| -> io::Result<()> { c.put(&number, &7i64)?; c.put(&word, &"seven".to_string()) }).unwrap();
+    assert_eq!(store.list::<i64>(&folder, "", 1).unwrap(), [("a".to_string(), 7)]);
+    assert_eq!(store.list::<i64>(&folder, "", 2).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    assert_eq!(store.list::<String>(&folder, "a", 2).unwrap(), [("b".to_string(), "seven".to_string())]);
+    let read = store.change(|c| c.get::<i64>(&word));
+    assert_eq!(read.unwrap_err().kind(), io::ErrorKind::InvalidData);
+}
+
+/// A damaged file, for example. It is an error to read, and can still be found
+/// and moved.
+#[test]
+fn a_record_that_is_not_json_can_be_listed_and_moved() {
+    let folder = Folder::root().folder("mixed").unwrap();
+    let (broken, good, aside) = (folder.key("a").unwrap(), folder.key("b").unwrap(), Folder::root().key("aside").unwrap());
+    for text in ["", "{", "{\"a\":1", "\u{0}", "seven"] {
+        let memory = Memory::new();
+        assert!(memory.save(&[], &[(broken.clone(), Some(text.to_string())), (good.clone(), Some("7".to_string()))]).unwrap());
+        let store = Store::new(memory);
+        assert_eq!(store.get::<i64>(&broken).unwrap_err().kind(), io::ErrorKind::InvalidData, "{text:?}");
+        assert_eq!(store.list::<i64>(&folder, "", 9).unwrap_err().kind(), io::ErrorKind::InvalidData, "{text:?}");
+        let page = |after: &str, limit: usize| store.list_text(&folder, after, limit).unwrap();
+        assert_eq!(page("", 9), [("a".to_string(), text.to_string()), ("b".to_string(), "7".to_string())]);
+        assert_eq!(page("", 1), page("", 9)[..1]);
+        assert_eq!(page("a", 9), page("", 9)[1..]);
+        store.change(|c| c.rename(&broken, &aside)).unwrap();
+        assert_eq!(store.list::<i64>(&folder, "", 9).unwrap(), [("b".to_string(), 7)]);
+        assert_eq!(store.list_text(&Folder::root(), "", 9).unwrap(), [("aside".to_string(), text.to_string())]);
+    }
+}
+
+#[test]
+fn a_moved_record_is_what_the_change_wrote() {
+    let store = Store::new(Memory::new());
+    let key = |name: &str| -> Key { Folder::root().key(name).unwrap() };
+    store.change(|c| -> io::Result<()> { c.put(&key("a"), &1i64)?; c.put(&key("b"), &2i64) }).unwrap();
+    let all = || store.list::<i64>(&Folder::root(), "", 9).unwrap();
+    // To its own name, or from a name that has none.
+    store.change(|c| -> io::Result<()> { c.rename(&key("a"), &key("a"))?; c.rename(&key("none"), &key("b")) }).unwrap();
+    assert_eq!(all(), [("a".to_string(), 1), ("b".to_string(), 2)]);
+    store
+        .change(|c| -> io::Result<()> {
+            c.put(&key("a"), &3i64)?;
+            c.rename(&key("a"), &key("b"))?;
+            assert_eq!((c.get::<i64>(&key("a"))?, c.get::<i64>(&key("b"))?), (None, Some(3)));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(all(), [("b".to_string(), 3)]);
+}
+
+/// Somebody else saves while a change is at work.
+#[test]
+fn a_change_whose_record_changed_meanwhile_runs_again() {
+    let store = Store::new(Memory::new());
+    let key = Folder::root().key("count").unwrap();
+    let runs = std::cell::Cell::new(0);
+    let answer = store.change(|change| -> io::Result<i64> {
+        let count = change.get::<i64>(&key)?.unwrap_or(0) + 1;
+        runs.set(runs.get() + 1);
+        if runs.get() == 1 {
+            store.change(|other| other.put(&key, &10i64))?;
+        }
+        change.put(&key, &count)?;
+        Ok(count)
+    });
+    assert_eq!((answer.unwrap(), runs.get()), (11, 2));
+    assert_eq!(store.list::<i64>(&Folder::root(), "", 9).unwrap(), [("count".to_string(), 11)]);
 }

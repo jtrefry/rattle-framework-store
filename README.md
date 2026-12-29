@@ -108,6 +108,7 @@ fn main() -> ExitCode {
 | `Store::new(storage)` | Creates a store that keeps records in the storage you give it. |
 | `change` | Reads and writes any number of records, and saves them all together. |
 | `get`, `list` | Reads one record, or one page of the records in a folder. |
+| `list_text`, `rename` | Lists records with their text as it is saved, and moves a record as it is. Both also work for a record that is not valid JSON. |
 | `Folder`, `Key` | These are the names for records. Give each user a folder of their own, so that their records never mix. |
 | `ready` | Checks that the storage is working, for a health check. |
 | `Store::memory()` | Creates a store in memory, to test your app. |
@@ -126,6 +127,7 @@ This has two consequences:
 
 - If the connection to the storage breaks during a save, you get an error, and the save either happened completely or not at all. Read the record again to find out which.
 - You cannot use `list` inside `change`.
+- If a record is damaged or has another type, `get` and `list` return an error. Use `list_text` to find it, and `rename` to move it out of the way.
 - A name can have 1 to 64 letters, digits, `-` or `_`. Because of that, a name that comes from a visitor can never point outside its folder.
 - If you add a field to a type that already has saved records, make it an `Option`. The old records do not have that field.
 
@@ -162,7 +164,7 @@ Add entries for `rattle-framework-base` and `rattle-framework-json` in the same 
 ## What should you know before you use it in production?
 
 - **Rattle is a research preview.** Anthropic says that it has not been security audited and should not be used in production. The same is true of this library.
-- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It does not prove that the library does the right thing. We use tests for that. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
+- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It also proves that a key or a folder is only ever made from names with 1 to 64 letters, digits, `-` or `_`, so no name can lead out of its folder. For everything else, we use tests to check that the library does the right thing. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
 - Running out of memory still stops the program.
 
 ## Where can you read more?

@@ -17,11 +17,20 @@ pub struct Key(String);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder(String);
 
-fn joined(folder: &str, name: &str) -> io::Result<String> {
+fn joined(folder: &str, name: &str) -> io::Result<String>
+    ensures {
+        elim result [
+          | Ok path ↦ (path ≡ folder.now ++ name.now) × specs.IsName name.now
+          | Err _ ↦ specs.IsName name.now → 200 ≤ length folder.now + length name.now
+        ]
+    }
+{
     let safe = !name.is_empty()
         && name.len() <= 64
         && folder.len().saturating_add(name.len()) < MOST_BYTES
-        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        && name.bytes().all(|byte| -> bool ensures { result ≡ specs.is_safe byte } {
+            byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'
+        });
     if safe {
         Ok(format!("{folder}{name}"))
     } else {
@@ -31,29 +40,49 @@ fn joined(folder: &str, name: &str) -> io::Result<String> {
 
 impl Folder {
     /// The folder that all others are in.
-    pub fn root() -> Folder {
+    pub fn root() -> Folder
+        ensures { result.field-0 ≡ [] }
+    {
         Folder(String::new())
     }
 
     /// The folder `name` in this one. It exists once it has a record.
-    pub fn folder(&self, name: &str) -> io::Result<Folder> {
+    pub fn folder(&self, name: &str) -> io::Result<Folder>
+        ensures {
+            elim result [
+              | Ok folder ↦ (folder.field-0 ≡ (self.now.field-0 ++ name.now) ++ [ 47 ]) × specs.IsName name.now
+              | Err _ ↦ specs.IsName name.now → 200 ≤ length self.now.field-0 + length name.now
+            ]
+        }
+    {
         Ok(Folder(format!("{}/", joined(&self.0, name)?)))
     }
 
     /// The record `name` in this folder.
-    pub fn key(&self, name: &str) -> io::Result<Key> {
-        joined(&self.0, name).map(Key)
+    pub fn key(&self, name: &str) -> io::Result<Key>
+        ensures {
+            elim result [
+              | Ok key ↦ (key.field-0 ≡ self.now.field-0 ++ name.now) × specs.IsName name.now
+              | Err _ ↦ specs.IsName name.now → 200 ≤ length self.now.field-0 + length name.now
+            ]
+        }
+    {
+        Ok(Key(joined(&self.0, name)?))
     }
 
     /// Every folder on the way, each followed by `/`.
-    pub fn path(&self) -> &str {
+    pub fn path(&self) -> &str
+        ensures { result.now ≡ self.now.field-0 }
+    {
         &self.0
     }
 }
 
 impl Key {
     /// The folders and the name, with `/` between.
-    pub fn path(&self) -> &str {
+    pub fn path(&self) -> &str
+        ensures { result.now ≡ self.now.field-0 }
+    {
         &self.0
     }
 }
