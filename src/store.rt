@@ -109,6 +109,13 @@ impl<S: Storage> Store<S> {
         Ok(all)
     }
 
+    /// The same page as [`Store::list`], with the text of each record as it is
+    /// saved. A record that is not JSON, or not of its type, is in it too. So
+    /// one of those cannot hide the others.
+    pub fn list_text(&self, folder: &Folder, after: &str, limit: usize) -> io::Result<Vec<(String, String)>> {
+        self.0.list(folder, after, limit)
+    }
+
     /// Run `work`, then save all that it wrote, or nothing. If a record that
     /// it read has changed since, it runs again. So it must do nothing but
     /// read and write records.
@@ -146,21 +153,24 @@ fn wait_a_little(attempt: u32) {
 impl<'a, S: Storage> Change<'a, S> {
     /// The record at `key`, with what this change wrote.
     pub fn get<T: FromJson>(&mut self, key: &Key) -> io::Result<Option<T>> {
+        match self.text(key)? {
+            Some(text) => parsed(&text).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    fn text(&mut self, key: &Key) -> io::Result<Option<String>> {
         let mine = self.writes.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone());
-        let text = match mine {
-            Some(text) => text,
+        match mine {
+            Some(text) => Ok(text),
             None => match self.read.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone()) {
-                Some(text) => text,
+                Some(text) => Ok(text),
                 None => {
                     let text = self.storage.load(key)?;
                     self.read.push((key.clone(), text.clone()));
-                    text
+                    Ok(text)
                 }
             },
-        };
-        match text {
-            Some(text) => parsed(&text).map(Some),
-            None => Ok(None),
         }
     }
 
@@ -175,6 +185,17 @@ impl<'a, S: Storage> Change<'a, S> {
     /// Remove the record at `key`, if the change is saved.
     pub fn remove(&mut self, key: &Key) {
         self.write(key, None);
+    }
+
+    /// Move the record at `from` to `to`, if the change is saved. Its text
+    /// stays as it is, even if that is not JSON. A record that was at `to` is
+    /// replaced. If there is none at `from`, this does nothing.
+    pub fn rename(&mut self, from: &Key, to: &Key) -> io::Result<()> {
+        if let Some(text) = self.text(from)? {
+            self.write(from, None);
+            self.write(to, Some(text));
+        }
+        Ok(())
     }
 
     fn write(&mut self, key: &Key, text: Option<String>) {

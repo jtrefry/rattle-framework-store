@@ -4,7 +4,7 @@ use std::io;
 use std::sync::Arc;
 use std::thread;
 
-use crate::{check, Folder, Key, Memory, Store};
+use crate::{check, Folder, Key, Memory, Storage, Store};
 
 #[test]
 fn memory_does_what_storage_must() {
@@ -82,6 +82,48 @@ fn a_record_of_another_type_is_an_error_and_stays() {
     assert_eq!(store.list::<String>(&folder, "a", 2).unwrap(), [("b".to_string(), "seven".to_string())]);
     let read = store.change(|c| c.get::<i64>(&word));
     assert_eq!(read.unwrap_err().kind(), io::ErrorKind::InvalidData);
+}
+
+/// A damaged file, for example. It is an error to read, and can still be found
+/// and moved.
+#[test]
+fn a_record_that_is_not_json_can_be_listed_and_moved() {
+    let folder = Folder::root().folder("mixed").unwrap();
+    let (broken, good, aside) = (folder.key("a").unwrap(), folder.key("b").unwrap(), Folder::root().key("aside").unwrap());
+    for text in ["", "{", "{\"a\":1", "\u{0}", "seven"] {
+        let memory = Memory::new();
+        assert!(memory.save(&[], &[(broken.clone(), Some(text.to_string())), (good.clone(), Some("7".to_string()))]).unwrap());
+        let store = Store::new(memory);
+        assert_eq!(store.get::<i64>(&broken).unwrap_err().kind(), io::ErrorKind::InvalidData, "{text:?}");
+        assert_eq!(store.list::<i64>(&folder, "", 9).unwrap_err().kind(), io::ErrorKind::InvalidData, "{text:?}");
+        let page = |after: &str, limit: usize| store.list_text(&folder, after, limit).unwrap();
+        assert_eq!(page("", 9), [("a".to_string(), text.to_string()), ("b".to_string(), "7".to_string())]);
+        assert_eq!(page("", 1), page("", 9)[..1]);
+        assert_eq!(page("a", 9), page("", 9)[1..]);
+        store.change(|c| c.rename(&broken, &aside)).unwrap();
+        assert_eq!(store.list::<i64>(&folder, "", 9).unwrap(), [("b".to_string(), 7)]);
+        assert_eq!(store.list_text(&Folder::root(), "", 9).unwrap(), [("aside".to_string(), text.to_string())]);
+    }
+}
+
+#[test]
+fn a_moved_record_is_what_the_change_wrote() {
+    let store = Store::new(Memory::new());
+    let key = |name: &str| -> Key { Folder::root().key(name).unwrap() };
+    store.change(|c| -> io::Result<()> { c.put(&key("a"), &1i64)?; c.put(&key("b"), &2i64) }).unwrap();
+    let all = || store.list::<i64>(&Folder::root(), "", 9).unwrap();
+    // To its own name, or from a name that has none.
+    store.change(|c| -> io::Result<()> { c.rename(&key("a"), &key("a"))?; c.rename(&key("none"), &key("b")) }).unwrap();
+    assert_eq!(all(), [("a".to_string(), 1), ("b".to_string(), 2)]);
+    store
+        .change(|c| -> io::Result<()> {
+            c.put(&key("a"), &3i64)?;
+            c.rename(&key("a"), &key("b"))?;
+            assert_eq!((c.get::<i64>(&key("a"))?, c.get::<i64>(&key("b"))?), (None, Some(3)));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(all(), [("b".to_string(), 3)]);
 }
 
 /// Somebody else saves while a change is at work.
