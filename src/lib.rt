@@ -19,6 +19,7 @@ mod check;
 mod key;
 mod memory;
 mod store;
+mod text;
 
 pub use check::check;
 pub use key::{Folder, Key};

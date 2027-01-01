@@ -3,10 +3,11 @@
 from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 from Rattle.core.specs.Text.Char use is_ascii_alphanumeric
 from RattleLanguage.Options use all
+use Rattle.store.types as types
 from native.Bool use eqb
 from native.List use length
-from std.Bool use Bool, true, ◌||◌
-from std.List use List
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 
 -- Letters, digits, `-` and `_`. So no name has a `/` in it, and none is `..`.
@@ -16,3 +17,15 @@ is_safe byte = is_ascii_alphanumeric byte || eqb byte 45 || eqb byte 95
 -- What a record or a folder may be called.
 abbrev pub IsName : List ℕ → Type 0
 IsName name = (0 < length name) × (length name ≤ 64) × (all is_safe name ≡ true)
+
+-- Whether two texts are the same.
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same [] (_ ∷ _) = false
+same (_ ∷ _) [] = false
+same (a ∷ one) (b ∷ other) = eqb a b && same one other
+
+-- What a change writes, without what it writes at `path`.
+abbrev pub without : {A : Type 0} → List ℕ → List (types.key-Key × A) → List (types.key-Key × A)
+without _ [] = []
+without path ((key, value) ∷ rest) = cond (same key.field-0 path) (without path rest) ((key, value) ∷ without path rest)

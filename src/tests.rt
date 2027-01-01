@@ -4,6 +4,8 @@ use std::io;
 use std::sync::Arc;
 use std::thread;
 
+use base::Mutex;
+
 use crate::{check, Folder, Key, Memory, Storage, Store};
 
 #[test]
@@ -143,4 +145,43 @@ fn a_change_whose_record_changed_meanwhile_runs_again() {
     });
     assert_eq!((answer.unwrap(), runs.get()), (11, 2));
     assert_eq!(store.list::<i64>(&Folder::root(), "", 9).unwrap(), [("count".to_string(), 11)]);
+}
+
+type Saved = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
+/// Records in memory that remember what the last change saved.
+struct Watched(Memory, Saved);
+
+impl Storage for Watched {
+    fn load(&self, key: &Key) -> io::Result<Option<String>> {
+        self.0.load(key)
+    }
+
+    fn list(&self, folder: &Folder, after: &str, limit: usize) -> io::Result<Vec<(String, String)>> {
+        self.0.list(folder, after, limit)
+    }
+
+    fn save(&self, read: &[(Key, Option<String>)], writes: &[(Key, Option<String>)]) -> io::Result<bool> {
+        *self.1.lock() = writes.iter().map(|(key, text)| (key.path().to_string(), text.clone())).collect();
+        self.0.save(read, writes)
+    }
+}
+
+#[test]
+fn only_the_last_write_of_a_key_is_saved() {
+    let last: Saved = Arc::new(Mutex::new(Vec::new()));
+    let store = Store::new(Watched(Memory::new(), last.clone()));
+    let key = |name: &str| -> Key { Folder::root().key(name).unwrap() };
+    let saved = store.change(|c| -> io::Result<()> {
+        c.put(&key("a"), &1i64)?;
+        c.put(&key("b"), &2i64)?;
+        c.remove(&key("a"));
+        c.put(&key("c"), &3i64)?;
+        c.put(&key("b"), &4i64)?;
+        Ok(())
+    });
+    saved.unwrap();
+    assert_eq!(store.get::<i64>(&key("a")).unwrap(), None);
+    assert_eq!(store.get::<i64>(&key("b")).unwrap(), Some(4));
+    assert_eq!(*last.lock(), [("a".to_string(), None), ("c".to_string(), Some("3".to_string())), ("b".to_string(), Some("4".to_string()))]);
 }

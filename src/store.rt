@@ -10,6 +10,7 @@ use json::{FromJson, ToJson};
 
 use crate::key::{Folder, Key};
 use crate::memory::Memory;
+use crate::text::is_same;
 
 /// One kind of storage. Implement it to keep records somewhere new, and run
 /// [`check`](crate::check) on it in a test.
@@ -76,12 +77,16 @@ const TRIES: u32 = 50;
 
 impl<S: Storage> Store<S> {
     /// Keep records in `storage`.
-    pub fn new(storage: S) -> Store<S> {
+    pub fn new(storage: S) -> Store<S>
+        ensures { result.field-0 ≡ types.store-Place.Real storage }
+    {
         Store(Place::Real(storage))
     }
 
     /// Keep records in memory, to test an app that uses `S`.
-    pub fn memory() -> Store<S> {
+    pub fn memory() -> Store<S>
+        ensures { elim result.field-0 [ types.store-Place.Memory _ ↦ ⊤ | types.store-Place.Real _ ↦ ⊥ ] }
+    {
         Store(Place::Memory(Memory::new()))
     }
 
@@ -183,7 +188,12 @@ impl<'a, S: Storage> Change<'a, S> {
     }
 
     /// Remove the record at `key`, if the change is saved.
-    pub fn remove(&mut self, key: &Key) {
+    pub fn remove(&mut self, key: &Key)
+        ensures {
+            (self.new.writes ≡ specs.without key.now.field-0 self.old.writes ++ [ (key.now, None) ])
+            × (self.new.read ≡ self.old.read)
+        }
+    {
         self.write(key, None);
     }
 
@@ -198,8 +208,18 @@ impl<'a, S: Storage> Change<'a, S> {
         Ok(())
     }
 
-    fn write(&mut self, key: &Key, text: Option<String>) {
-        self.writes.retain(|(name, _)| name != key);
+    /// Each key is written once at most, so the last write of a key is the one
+    /// that counts.
+    fn write(&mut self, key: &Key, text: Option<String>)
+        ensures {
+            (self.new.writes ≡ specs.without key.now.field-0 self.old.writes ++ [ (key.now, text) ])
+            × (self.new.read ≡ self.old.read)
+        }
+    {
+        let path = key.path();
+        self.writes.retain(|entry| -> bool ensures { result ≡ not (specs.same entry.now.0.field-0 path.now) } {
+            !is_same(entry.0.path(), path)
+        });
         self.writes.push((key.clone(), text));
     }
 }

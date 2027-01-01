@@ -164,7 +164,7 @@ Add entries for `rattle-framework-base` and `rattle-framework-json` in the same 
 ## What should you know before you use it in production?
 
 - **Rattle is a research preview.** Anthropic says that it has not been security audited and should not be used in production. The same is true of this library.
-- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It also proves that a key or a folder is only ever made from names with 1 to 64 letters, digits, `-` or `_`, so no name can lead out of its folder. For everything else, we use tests to check that the library does the right thing. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
+- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It also proves that a key or a folder is only ever made from names with 1 to 64 letters, digits, `-` or `_`, so no name can lead out of its folder. If a change writes the same key more than once, it is proved that only the last write is kept. For everything else, we use tests to check that the library does the right thing. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
 - Running out of memory still stops the program.
 
 ## Where can you read more?

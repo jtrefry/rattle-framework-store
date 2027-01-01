@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+//! How long the main functions take. `maraca bench` builds and runs this
+//! program, and reads the lines that it prints:
+//! `BENCH <function> <nanoseconds for one call> <MB per second>`.
+
+#![dialect(Rust)]
+
+use std::hint::black_box;
+use std::io;
+use std::process::ExitCode;
+use std::time::Instant;
+
+use store::{Folder, Memory, Store};
+
+const ROUNDS: u32 = 7;
+
+/// The fastest of some rounds, since everything else on the computer can only
+/// make a round slower.
+fn measure(name: &str, calls: u32, bytes: usize, work: impl Fn()) {
+    let mut best = f64::MAX;
+    for _ in 0..ROUNDS {
+        let start = Instant::now();
+        for _ in 0..calls {
+            work();
+        }
+        let each = start.elapsed().as_nanos() as f64 / calls as f64;
+        if each < best {
+            best = each;
+        }
+    }
+    println!("BENCH {name} {best:.1} {:.1}", bytes as f64 * 1000.0 / best);
+}
+
+fn run() -> io::Result<()> {
+    let folder = Folder::root().folder("accounts")?;
+    measure("folder_key", 20_000, 12, || {
+        black_box(folder.key(black_box("ana-and-ben1")).is_ok());
+    });
+    let store = Store::new(Memory::new());
+    for number in 0..1000u64 {
+        let key = folder.key(&format!("n{number:04}"))?;
+        store.change(|change| -> io::Result<()> { change.put(&key, &number) })?;
+    }
+    let key = folder.key("n0500")?;
+    measure("get", 20_000, 3, || {
+        black_box(store.get::<u64>(black_box(&key)).is_ok());
+    });
+    measure("change", 5_000, 3, || {
+        let done = store.change(|change| -> io::Result<()> {
+            let now = change.get::<u64>(&key)?.unwrap_or(0);
+            change.put(&key, &(now ^ 1))
+        });
+        black_box(done.is_ok());
+    });
+    measure("list_100_of_1000", 200, 300, || {
+        black_box(store.list::<u64>(&folder, "n0400", 100).is_ok());
+    });
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    if run().is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}

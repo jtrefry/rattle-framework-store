@@ -1,0 +1,27 @@
+-- SPDX-License-Identifier: MIT
+
+-- `same` says whether two texts are equal.
+from RattleGenerated.Prelude use ThisTarget
+mod Same {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.store.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from Rattle.store.specs use same
+from native.Bool use eqb
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌↔◌
+from std.Path use refl, ◌≡◌
+
+pub same_self : (text : List ℕ) → same text text ≡ true
+same_self [] = refl
+same_self (byte ∷ rest) = grind (same_self rest)
+
+pub same_is : (one other : List ℕ) → same one other ≡ true → one ≡ other
+same_is [] [] _ = refl
+same_is [] (_ ∷ _) e = absurd (cc only e)
+same_is (_ ∷ _) [] e = absurd (cc only e)
+same_is (a ∷ one) (b ∷ other) e = grind (same_is one other, e)
+
+pub text-is_same-returns : needs.text-is_same-returns-goal
+text-is_same-returns k = grind (with_lists, same_self k.args.one.now, same_is k.args.one.now k.args.other.now)
