@@ -1,0 +1,45 @@
+-- SPDX-License-Identifier: MIT
+
+-- A change writes each key once at most, and its last write counts.
+from RattleGenerated.Prelude use ThisTarget
+mod Writing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+from Rattle.alloc.specs.Vec use Retains
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from Rattle.store.crate.closures use store-impl-Change-a-S-write-closure-1-FnMut-members
+use Rattle.store.crate.needs {𝓁} as needs
+from Rattle.store.specs use same, without
+use Rattle.store.types as types
+from Rattle.std.contracts use collections-btree_map-BTreeMap-read-Hidden, string-String-read-Hidden
+from RattleOwnership.References use RefValue
+from std.Bool use Bool, not
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+mod _ {State A : Type 0} {gives : State → RefValue (types.key-Key × A) → Bool → State → Type 𝓁}
+    (path : List ℕ) where
+  -- What a closure answers that drops the items at `path`. `Knows` is what stays true of its state.
+  abbrev Answers : (Knows : State → Type 0) → Type 𝓁
+  Answers Knows = (state : State) (item : RefValue (types.key-Key × A)) (is_kept : Bool) (next : State)
+      → Knows state → gives state item is_kept next
+      → (is_kept ≡ not (same item.now.0.field-0 path)) × Knows next
+
+  -- So `retain` keeps the items that are not at `path`.
+  kept_are : (state : State) (old kept : List (types.key-Key × A)) → Retains gives state old kept
+      → (Knows : State → Type 0) → Knows state → Answers Knows → kept ≡ without path old
+  kept_are _ [] _ it _ _ _ = it.lower
+  kept_are state (item ∷ rest) kept (is_kept, next, later, given, more, is) Knows knows answers =
+      let answer = answers state (record { now = item }) is_kept next knows given in
+      grind (answer.0, kept_are next rest later more Knows answer.1 answers, is)
+
+pub store-impl-Change-a-S-write-returns :
+    ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄
+    → ⦃the-collections-btree_map-BTreeMap-read : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    → needs.store-impl-Change-a-S-write-returns-goal
+store-impl-Change-a-S-write-returns generics k =
+    let closure = store-impl-Change-a-S-write-closure-1-FnMut-members generics.S.Value generics.S-Drop-2
+      generics.S-Storage generics.S-Drop record {} in
+    let path = k.args.key.now.field-0 in
+    let kept = kept_are {gives = closure.post} path _ _ _ k.retain.ensures.value (λ state. state.path.now ≡ path)
+      k.path-path.ensures.value (λ _ _ _ _ knows given. grind (knows, given)) in
+    grind (with_lists, kept, k.clone.ensures.value, k.push.ensures.value, k.end-self)

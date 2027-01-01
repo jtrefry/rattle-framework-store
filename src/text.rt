@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT
+
+//! Comparing text, with a contract.
+//!
+//! In the Rust dialect `==` promises nothing, so this module is in plain
+//! Rattle.
+
+#![dialect(Rattle)]
+
+/// Whether two texts are the same.
+#[total]
+pub fn is_same(one: &str, other: &str) -> bool
+    ensures { result ≡ specs.same one.now other.now }
+{
+    one == other
+}
