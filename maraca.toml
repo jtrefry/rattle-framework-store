@@ -3,7 +3,7 @@
 [package]
 name = "rattle_framework_store"
 crate_name = "store"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2026"
 kind = "lib"
 description = "Saves your Rattle app's data with all-or-nothing multi-change transactions (mirror of jtrefry/rattle-framework-store)."
@@ -18,5 +18,5 @@ rattle = "0.1.0"
 require_proved = true
 
 [dependencies]
-rattle_framework_base = "0.4.0"
-rattle_framework_json = "0.4.0"
+rattle_framework_base = "0.4.1"
+rattle_framework_json = "0.4.1"
